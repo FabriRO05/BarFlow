@@ -1,0 +1,63 @@
+# Entornos virtuales, bytecode y cachés de Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Cobertura de Python y JavaScript
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+coverage/
+lcov.info
+
+# Dependencias instaladas y salidas de compilación
+node_modules/
+dist/
+build/
+
+# Variables de entorno y configuración local con credenciales
+.env
+.env.*
+!.env.example
+.flaskenv
+.flaskenv.local
+.npmrc.local
+.pypirc
+.netrc
+_netrc
+.mylogin.cnf
+.my.cnf
+my.local.ini
+
+# Logs, temporales y archivos de Windows
+*.log
+*.log.*
+*.tmp
+*.temp
+*.swp
+*~
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# Bases de datos locales y respaldos
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.dump
+*.dmp
+*.bak
+*.sql.gz
+*.sql.zip
