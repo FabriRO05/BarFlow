@@ -1,0 +1,76 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color-scheme: dark;
+  --color-charcoal: #1b1819;
+  --color-burgundy: #3e2029;
+  --color-gold: #e1bc78;
+  --color-text: #fff7eb;
+  --color-muted: #e2cfd1;
+  --color-border: #78515a;
+  --page-gutter: clamp(1rem, 4vw, 4rem);
+  --panel-padding: clamp(1.5rem, 7vw, 6rem);
+  --panel-radius: 1.25rem;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--color-charcoal);
+  color: var(--color-text);
+}
+
+#root {
+  display: grid;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: var(--page-gutter);
+  place-items: center;
+}
+
+.content-panel {
+  width: 100%;
+  max-width: 62rem;
+  padding: var(--panel-padding);
+  border: 1px solid var(--color-border);
+  border-radius: var(--panel-radius);
+  background: linear-gradient(135deg, var(--color-burgundy), var(--color-charcoal));
+  box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 22%);
+  overflow-wrap: anywhere;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0 0 1.5rem;
+  color: var(--color-gold);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.brand::before {
+  width: 1.5rem;
+  height: 1px;
+  background: currentColor;
+  content: '';
+}
+
+.content-panel h1 {
+  margin: 0;
+  font-family: Georgia, serif;
+  font-size: clamp(2.25rem, 6vw, 4.75rem);
+  font-weight: 400;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+.welcome-description {
+  max-width: 38ch;
+  margin: 1.25rem 0 0;
+  color: var(--color-muted);
+  font-size: clamp(1rem, 2vw, 1.25rem);
+  line-height: 1.6;
+}
