@@ -13,7 +13,6 @@ from sqlalchemy.exc import TimeoutError
 
 from backend.app import config, create_app, database
 from backend.app.__main__ import main
-from backend.app.models import Base
 
 
 @pytest.fixture(autouse=True)
@@ -257,7 +256,3 @@ def test_invalid_flask_settings_use_defaults(monkeypatch, simulated_mysql, caplo
     assert "FLASK_PORT" in caplog.text
     assert "invalid-fixture" not in caplog.text
     simulated_mysql.assert_not_called()
-
-
-def test_model_metadata_has_no_tables():
-    assert not Base.metadata.tables

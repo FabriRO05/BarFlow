@@ -1,5 +1,4 @@
-from sqlalchemy.orm import DeclarativeBase
+from .auth import InvitacionEmpleado, Local, SesionUsuario, Usuario, UsuarioLocal
+from .base import Base
 
-
-class Base(DeclarativeBase):
-    """Base declarativa para los modelos de BarFlow."""
+__all__ = ["Base", "InvitacionEmpleado", "Local", "SesionUsuario", "Usuario", "UsuarioLocal"]
