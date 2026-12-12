@@ -8,7 +8,7 @@ from sqlalchemy.exc import OperationalError
 from werkzeug.exceptions import HTTPException
 
 from ..repositories.auth import AuthRepository
-from ..services import auth
+from ..services import auth, invitations
 
 auth_blueprint = Blueprint("auth", __name__, url_prefix="/api")
 LOOPBACK = {"127.0.0.1", "::1", "localhost"}
@@ -248,3 +248,44 @@ def get_local(local_id: int):
         if not matches:
             raise auth.AuthError(404, "Local no disponible.")
         return {"local": auth.local_data(*matches[0])}
+
+
+@auth_blueprint.post("/locals/<int:local_id>/invitations")
+def issue_invitation(local_id: int):
+    with authenticated_request(write=True) as (repo, active):
+        invitation, token = invitations.issue(
+            repo, active.usuario_id, local_id, lambda: limit_attempt("issue_invitation")
+        )
+    origin = current_app.config["AUTH_ORIGIN"]
+    return {"invitation": invitation, "enlace": f"{origin}/#invitacion={token}"}, 201
+
+
+@auth_blueprint.get("/locals/<int:local_id>/invitations")
+def list_invitations(local_id: int):
+    with authenticated_request() as (repo, active):
+        return {"invitations": invitations.list_for_owner(repo, active.usuario_id, local_id)}
+
+
+@auth_blueprint.post("/locals/<int:local_id>/invitations/<int:invitation_id>/revoke")
+def revoke_invitation(local_id: int, invitation_id: int):
+    with authenticated_request(write=True) as (repo, active):
+        return {"invitation": invitations.revoke(repo, active.usuario_id, local_id, invitation_id)}
+
+
+@auth_blueprint.post("/invitations/preview")
+def preview_invitation():
+    with transaction() as repo:
+        active = current_session(repo)
+        verify_csrf(active)
+        limit_attempt("preview_invitation")
+        result = invitations.preview(repo, json_data().get("token"))
+        if active is not None:
+            active.ultimo_acceso_en = max(active.ultimo_acceso_en, auth.utc_now())
+        return {"invitation": result}
+
+
+@auth_blueprint.post("/invitations/accept")
+def accept_invitation():
+    with authenticated_request(write=True) as (repo, active):
+        limit_attempt("accept_invitation")
+        return {"local": invitations.accept(repo, active.usuario_id, json_data().get("token"))}, 201

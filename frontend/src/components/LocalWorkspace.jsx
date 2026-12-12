@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { api, errorMessage } from '../api.js'
+import LocalInvitations from './LocalInvitations.jsx'
 
 const types = { establecimiento: 'Establecimiento', privado: 'Privado' }
 const roles = { dueno: 'Dueño', encargado: 'Encargado' }
 
-export default function LocalWorkspace({ user, onSessionEnd }) {
+export default function LocalWorkspace({ user, onSessionEnd, joinedLocal = null }) {
   const [locals, setLocals] = useState(null)
-  const [active, setActive] = useState(null)
+  const [active, setActive] = useState(joinedLocal)
   const [nombre, setNombre] = useState('')
   const [tipo, setTipo] = useState('establecimiento')
   const [pending, setPending] = useState(false)
@@ -97,6 +98,9 @@ export default function LocalWorkspace({ user, onSessionEnd }) {
           <h2 id="active-local-title">{active.nombre}</h2>
           <p>Local activo · {types[active.tipo]} · {roles[active.rol]}</p>
         </section>
+      )}
+      {active?.rol === 'dueno' && (
+        <LocalInvitations key={active.id} localId={active.id} onSessionEnd={onSessionEnd} />
       )}
       <h2>Creá un local</h2>
       <form className="workspace-form" onSubmit={submit}>

@@ -21,10 +21,12 @@ async function request(path, { method = 'GET', data, csrf, signal } = {}) {
   return result
 }
 
-async function mutate(path, data) {
-  const { csrfToken } = await request('/csrf')
-  return request(path, { method: 'POST', data, csrf: csrfToken })
+async function mutate(path, data, signal) {
+  const { csrfToken } = await request('/csrf', { signal })
+  return request(path, { method: 'POST', data, csrf: csrfToken, signal })
 }
+
+const invitationsPath = (local) => '/locals/' + encodeURIComponent(local) + '/invitations'
 
 export const api = {
   session: (signal) => request('/auth/session', { signal }),
@@ -34,6 +36,11 @@ export const api = {
   locals: (signal) => request('/locals', { signal }),
   local: (id) => request('/locals/' + encodeURIComponent(id)),
   createLocal: (data) => mutate('/locals', data),
+  invitations: (id, signal) => request(invitationsPath(id), { signal }),
+  issueInvitation: (id) => mutate(invitationsPath(id)),
+  revokeInvitation: (id, invitation) => mutate(invitationsPath(id) + '/' + encodeURIComponent(invitation) + '/revoke'),
+  previewInvitation: (token, signal) => mutate('/invitations/preview', { token }, signal),
+  acceptInvitation: (token, signal) => mutate('/invitations/accept', { token }, signal),
 }
 
 export function errorMessage(error) {

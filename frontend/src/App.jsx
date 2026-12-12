@@ -1,13 +1,27 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { api, errorMessage } from './api.js'
 import AuthForm from './components/AuthForm.jsx'
 import ContentPanel from './components/ContentPanel.jsx'
+import InvitationAcceptance from './components/InvitationAcceptance.jsx'
 import LocalWorkspace from './components/LocalWorkspace.jsx'
+import { takeInvitationFromLocation } from './invitationLink.js'
 
 export default function App() {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
   const [notice, setNotice] = useState('')
+  const [invitation, setInvitation] = useState(null)
+  const [joinedLocal, setJoinedLocal] = useState(null)
+
+  useLayoutEffect(() => {
+    function receiveInvitation() {
+      const token = takeInvitationFromLocation()
+      if (token !== null) setInvitation(token)
+    }
+    receiveInvitation()
+    window.addEventListener('hashchange', receiveInvitation)
+    return () => window.removeEventListener('hashchange', receiveInvitation)
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -28,15 +42,28 @@ export default function App() {
   const endSession = useCallback((message) => {
     setUser(null)
     setNotice(message)
+    setJoinedLocal(null)
   }, [])
+
+  function finishInvitation(local) {
+    setInvitation(null)
+    setJoinedLocal(local)
+  }
 
   return (
     <ContentPanel>
       <p className="brand">BarFlow</p>
       {loading && <p role="status">Comprobando tu sesión…</p>}
-      {!loading && (
+      {!loading && invitation !== null && (
+        <InvitationAcceptance
+          key={invitation}
+          token={invitation} user={user} notice={notice} onLogin={setUser} onSessionEnd={endSession}
+          onAccepted={finishInvitation} onCancel={() => setInvitation(null)}
+        />
+      )}
+      {!loading && invitation === null && (
         user
-          ? <LocalWorkspace user={user} onSessionEnd={endSession} />
+          ? <LocalWorkspace user={user} onSessionEnd={endSession} joinedLocal={joinedLocal} />
           : <AuthForm onLogin={setUser} notice={notice} />
       )}
     </ContentPanel>

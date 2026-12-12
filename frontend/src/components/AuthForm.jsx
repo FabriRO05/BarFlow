@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { api, errorMessage } from '../api.js'
 
-export default function AuthForm({ onLogin, notice }) {
+export default function AuthForm({ onLogin, notice, headingLevel = 1 }) {
   const [registering, setRegistering] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [message, setMessage] = useState(notice)
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
+  const Heading = headingLevel === 2 ? 'h2' : 'h1'
 
   function switchForm() {
     setRegistering(!registering)
@@ -40,7 +41,7 @@ export default function AuthForm({ onLogin, notice }) {
 
   return (
     <>
-      <h1>{registering ? 'Creá tu cuenta' : 'Iniciá sesión'}</h1>
+      <Heading>{registering ? 'Creá tu cuenta' : 'Iniciá sesión'}</Heading>
       {message && <p role="status">{message}</p>}
       <form className="workspace-form" onSubmit={submit}>
         <fieldset disabled={pending}>

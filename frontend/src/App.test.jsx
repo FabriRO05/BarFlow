@@ -1,8 +1,12 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import App from './App.jsx'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  window.history.replaceState(null, '', '/')
+})
 
 function response(status, body) {
   return { status, ok: status < 400, json: async () => body }
@@ -70,4 +74,104 @@ it('vuelve al login cuando la sesión restaurada ya no permite listar locales', 
   render(<App />)
   expect(await screen.findByText('Tu sesión terminó. Volvé a ingresar.')).toBeVisible()
   expect(screen.getByRole('heading', { name: 'Iniciá sesión' })).toBeVisible()
+})
+
+it('limpia el enlace, conserva la invitación durante registro y login y abre el local aceptado', async () => {
+  const token = 'A'.repeat(43)
+  const user = { id: '1', email: 'ana@example.com' }
+  const local = { id: '7', nombre: 'Patio', tipo: 'privado', rol: 'encargado' }
+  window.history.replaceState(null, '', '/#invitacion=' + token)
+  let csrf = 0
+  vi.stubGlobal('fetch', vi.fn(async (path, request) => {
+    expect(window.location.hash).toBe('')
+    expect(path).not.toContain(token)
+    if (request.method === 'POST') expect(request.headers['X-CSRF-Token']).toBe('csrf-' + csrf)
+    switch (request.method + ' ' + path) {
+      case 'GET /api/auth/session': return response(401, {})
+      case 'GET /api/csrf': return response(200, { csrfToken: 'csrf-' + ++csrf })
+      case 'POST /api/invitations/preview':
+        expect(JSON.parse(request.body)).toEqual({ token })
+        return response(200, { invitation: { local: { nombre: local.nombre } } })
+      case 'POST /api/auth/register': return response(202, { message: 'Solicitud recibida.' })
+      case 'POST /api/auth/login': return response(200, { user })
+      case 'POST /api/invitations/accept':
+        expect(JSON.parse(request.body)).toEqual({ token })
+        return response(201, { local })
+      case 'GET /api/locals': return response(200, { locals: [local] })
+      default: throw new Error('Solicitud inesperada')
+    }
+  }))
+  render(<App />)
+  expect(await screen.findByText('Patio')).toBeVisible()
+  expect(window.location.hash).toBe('')
+  expect(document.body.textContent).not.toContain(token)
+  fireEvent.click(screen.getByRole('button', { name: 'Crear una cuenta' }))
+  fill('Correo electrónico', user.email)
+  fill('Contraseña', 'frase de prueba para invitaciones')
+  fireEvent.click(screen.getByRole('button', { name: 'Registrarme' }))
+  expect(await screen.findByText('Solicitud recibida.')).toBeVisible()
+  fill('Contraseña', 'frase de prueba para invitaciones')
+  fireEvent.click(screen.getByRole('button', { name: 'Ingresar' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Aceptar invitación' }))
+  expect(await screen.findByRole('heading', { name: 'Patio' })).toBeVisible()
+  expect(screen.queryByRole('heading', { name: 'Invitación a un local' })).not.toBeInTheDocument()
+  expect(screen.queryByText('Invitaciones para encargados')).not.toBeInTheDocument()
+  expect(csrf).toBe(4)
+})
+
+it('permite abrir una invitación inválida en la pestaña actual y muestra un error seguro', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => response(401, {})))
+  render(<App />)
+  await screen.findByRole('heading', { name: 'Iniciá sesión' })
+  act(() => {
+    window.history.replaceState(null, '', '/#invitacion=inv%C3%A1lida')
+    window.dispatchEvent(new Event('hashchange'))
+  })
+  expect(await screen.findByRole('alert')).toHaveTextContent('Invitación no disponible.')
+  expect(window.location.hash).toBe('')
+  fireEvent.click(screen.getByRole('button', { name: 'Salir de la invitación' }))
+  expect(screen.getByRole('heading', { name: 'Iniciá sesión' })).toBeVisible()
+  expect(fetch).toHaveBeenCalledTimes(1)
+})
+
+it('permite al dueño generar, copiar y revocar una invitación', async () => {
+  const local = { id: '7', nombre: 'Patio', tipo: 'privado', rol: 'dueno' }
+  const user = { id: '1', email: 'ana@example.com' }
+  const invitation = { id: '11', estado: 'pendiente', vence_en: '2026-12-14T12:00:00+00:00' }
+  const enlace = window.location.origin + '/#invitacion=' + 'B'.repeat(43)
+  const writeText = vi.fn(async () => {})
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+  let csrf = 0
+  vi.stubGlobal('fetch', vi.fn(async (path, request) => {
+    if (request.method === 'POST') expect(request.headers['X-CSRF-Token']).toBe('csrf-' + csrf)
+    switch (request.method + ' ' + path) {
+      case 'GET /api/auth/session': return response(200, { user })
+      case 'GET /api/locals': return response(200, { locals: [local] })
+      case 'GET /api/locals/7': return response(200, { local })
+      case 'GET /api/locals/7/invitations': return response(200, { invitations: [] })
+      case 'GET /api/csrf': return response(200, { csrfToken: 'csrf-' + ++csrf })
+      case 'POST /api/locals/7/invitations': return response(201, { invitation, enlace })
+      case 'POST /api/locals/7/invitations/11/revoke':
+        return response(200, { invitation: { ...invitation, estado: 'revocada' } })
+      default: throw new Error('Solicitud inesperada')
+    }
+  }))
+  try {
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: /Patio/ }))
+    expect(await screen.findByText('Todavía no hay invitaciones.')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Generar invitación' }))
+    expect(await screen.findByLabelText('Enlace de invitación')).toHaveValue(enlace)
+    fireEvent.click(screen.getByRole('button', { name: 'Copiar enlace' }))
+    expect(await screen.findByText('Enlace copiado.')).toBeVisible()
+    expect(writeText).toHaveBeenCalledWith(enlace)
+    fireEvent.click(screen.getByRole('button', { name: 'Revocar invitación 11' }))
+    expect(await screen.findByText('Invitación 11 · Revocada')).toBeVisible()
+    expect(screen.queryByLabelText('Enlace de invitación')).not.toBeInTheDocument()
+    expect(csrf).toBe(2)
+  } finally {
+    if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard)
+    else delete navigator.clipboard
+  }
 })

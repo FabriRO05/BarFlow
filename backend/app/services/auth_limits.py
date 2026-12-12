@@ -4,8 +4,13 @@ from math import ceil
 from threading import Lock
 from time import monotonic
 
-WINDOW_SECONDS = 60
-LIMITS = {"register": (3, 30), "login": (5, 60)}
+LIMITS = {
+    "register": (60, 3, 30),
+    "login": (60, 5, 60),
+    "issue_invitation": (900, 10, 100),
+    "preview_invitation": (60, 20, 200),
+    "accept_invitation": (60, 20, 200),
+}
 
 
 def source_key(address: str | None) -> str:
@@ -26,10 +31,10 @@ class AuthLimiter:
 
     def retry_after(self, action: str, address: str | None) -> int | None:
         source = source_key(address)
-        source_limit, total_limit = LIMITS[action]
+        window, source_limit, total_limit = LIMITS[action]
         with self._lock:
             now = monotonic()
-            cutoff = now - WINDOW_SECONDS
+            cutoff = now - window
             total = self._total[action]
             sources = self._sources[action]
             while total and total[0] <= cutoff:
@@ -43,9 +48,9 @@ class AuthLimiter:
             previous = sources.get(source)
             ready = now
             if previous and len(previous) >= source_limit:
-                ready = previous[0] + WINDOW_SECONDS
+                ready = previous[0] + window
             if len(total) >= total_limit:
-                ready = max(ready, total[0] + WINDOW_SECONDS)
+                ready = max(ready, total[0] + window)
             if ready > now:
                 return ceil(ready - now)
 
