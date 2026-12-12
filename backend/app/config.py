@@ -23,6 +23,8 @@ class Settings:
     port: int
     auth_origin: str = "http://127.0.0.1:5173"
     auth_csrf_key: str | None = field(default=None, repr=False)
+    gemini_api_key: str | None = field(default=None, repr=False)
+    gemini_model: str = "gemini-3.5-flash-lite"
 
 
 def load_settings() -> Settings:
@@ -50,6 +52,8 @@ def load_settings() -> Settings:
         port=port or _FLASK_PORT,
         auth_origin=(env.get("AUTH_ORIGIN") or Settings.auth_origin).strip(),
         auth_csrf_key=env.get("AUTH_CSRF_KEY") or None,
+        gemini_api_key=(os.environ.get("GEMINI_API_KEY") or "").strip() or None,
+        gemini_model=(os.environ.get("GEMINI_MODEL") or Settings.gemini_model).strip(),
     )
 
 

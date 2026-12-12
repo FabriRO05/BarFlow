@@ -82,6 +82,7 @@ def test_metadata_contains_exactly_the_authorized_tables():
         "bebida_base", "presentacion_base", "bebida", "presentacion", "ubicacion", "item_stock", "movimiento_stock",
         "evento", "calculo_evento", "necesidad_bebida",
         "lista_compra", "item_lista_compra", "recepcion_compra", "item_recepcion",
+        "sugerencia_ia", "item_sugerencia_ia", "feedback_ia",
     }
 
 
@@ -162,6 +163,7 @@ def test_initial_revision_matches_metadata_without_executing_ddl():
     assert alembic_config.get_main_option("sqlalchemy.url") is None
     revisions = list(ScriptDirectory.from_config(alembic_config).walk_revisions())
     assert [(revision.revision, revision.down_revision) for revision in revisions] == [
+        ("0005_ai_recommendations", "0004_purchasing"),
         ("0004_purchasing", "0003_events_calculation"),
         ("0003_events_calculation", "0002_catalog_inventory"),
         ("0002_catalog_inventory", "0001_auth_initial"),
@@ -203,6 +205,7 @@ def test_initial_revision_matches_metadata_without_executing_ddl():
     }),
     ("0003_events_calculation", {"evento", "calculo_evento", "necesidad_bebida"}),
     ("0004_purchasing", {"lista_compra", "item_lista_compra", "recepcion_compra", "item_recepcion"}),
+    ("0005_ai_recommendations", {"sugerencia_ia", "item_sugerencia_ia", "feedback_ia"}),
 ])
 def test_operational_revisions_match_metadata_without_executing_ddl(revision, names):
     alembic_config = Config(str(BACKEND / "alembic.ini"))

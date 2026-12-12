@@ -80,7 +80,7 @@ Las necesidades pertenecen a una versión específica de cálculo. Los borradore
 
 Las clases académicas `Organizador` y `EncargadoStock` se conservan como referencias vinculadas a `Usuario`. Los roles operativos se representan mediante `UsuarioLocal`. `BebidaAlcoholica` y `BebidaNoAlcoholica` se conservan como referencias conceptuales de `Bebida`.
 
-`ServicioCalculo` define el contrato conceptual de Strategy. `CalculoClasico` y `CalculoConIA` representan estrategias intercambiables. La estrategia clásica mantiene disponible el cálculo tradicional. La estrategia con IA complementa la estimación con recomendaciones de Gemini y el cálculo tradicional sigue disponible si el proveedor falla.
+`ServicioCalculo` define el contrato conceptual de Strategy. `CalculoClasico` y `CalculoConIA` representan estrategias intercambiables. La estrategia clásica mantiene disponible el cálculo tradicional. La estrategia con IA complementa una versión clásica confirmada. Las sugerencias y su feedback se guardan por separado. El cálculo tradicional sigue disponible si el proveedor falla. El [diseño de recomendaciones](ai-recommendations.md) describe el aislamiento por local, el adaptador a Gemini y la revisión 0005.
 
 El principio de responsabilidad única (SRP) separa cálculo, inventario, compras, integración con Gemini, reportes y exportación. El principio abierto/cerrado (OCP) permite incorporar estrategias de cálculo con cambios acotados a sus puntos de extensión. El modelo académico también identifica `GestorStock`, `GeneradorListaCompra`, `ClienteIA`, `GeneradorReporte` y `ExportadorPDF` como servicios conceptuales. Su representación como servicios es independiente de las entidades persistentes.
 

@@ -1,4 +1,5 @@
 import { useCallback, useId, useRef, useState } from 'react'
+import AiRecommendations from './AiRecommendations.jsx'
 import OperationForm from './OperationForm.jsx'
 import useOperationData from './useOperationData.js'
 import usePurchaseWrite from './usePurchaseWrite.js'
@@ -89,6 +90,7 @@ function Distribution({ catalog, pending, onConfirm }) {
 }
 
 function Result({ client, eventId, version, owner, canAdjust, onChanged, onSessionEnd, onPurchaseCreated }) {
+  const [showRecommendations, setShowRecommendations] = useState(false)
   const createPurchase = usePurchaseWrite(client)
   const path = '/events/' + eventId + '/calculations/' + version
   const load = useCallback((signal) => client.read(path, signal), [client, path])
@@ -137,6 +139,14 @@ function Result({ client, eventId, version, owner, canAdjust, onChanged, onSessi
               {canAdjust && <button type="submit">Guardar ajustes como nueva versión</button>}
             </fieldset>
           </form>
+          {owner && (
+            <>
+              <button type="button" className="button-secondary" aria-expanded={showRecommendations}
+                onClick={() => setShowRecommendations(!showRecommendations)}>Recomendaciones de Gemini</button>
+              {showRecommendations && <AiRecommendations client={client} calculationPath={path} version={version}
+                onSessionEnd={onSessionEnd} />}
+            </>
+          )}
         </>
       )}
     </>

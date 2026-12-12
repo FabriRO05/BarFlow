@@ -1,3 +1,4 @@
+from .ai import FeedbackIA, ItemSugerenciaIA, SugerenciaIA
 from .auth import InvitacionEmpleado, Local, SesionUsuario, Usuario, UsuarioLocal
 from .base import Base
 from .events import CalculoEvento, Evento, NecesidadBebida
@@ -9,4 +10,5 @@ __all__ = [
     "BebidaBase", "PresentacionBase", "Bebida", "Presentacion", "Ubicacion", "ItemStock", "MovimientoStock",
     "Evento", "CalculoEvento", "NecesidadBebida",
     "ListaCompra", "ItemListaCompra", "RecepcionCompra", "ItemRecepcion",
+    "SugerenciaIA", "ItemSugerenciaIA", "FeedbackIA",
 ]
