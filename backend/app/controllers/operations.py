@@ -1,11 +1,12 @@
 from contextlib import contextmanager
 
-from flask import Blueprint, request
+from flask import Blueprint, Response, request
 from sqlalchemy.exc import OperationalError
 
 from ..models import Evento, ItemStock, Ubicacion
 from ..repositories.operations import OperationsRepository
-from ..services import events, inventory
+from ..repositories.purchasing import PurchasingRepository
+from ..services import events, inventory, purchase_exports, purchasing
 from ..services.auth import AuthError
 from ..services.operational_inputs import ID_LIMIT, MAX_STOCK, require
 from .auth import (
@@ -21,7 +22,7 @@ operations_blueprint.register_error_handler(Exception, unexpected_error)
 
 
 @contextmanager
-def local_request(local_id, *, owner_only=False):
+def local_request(local_id, *, owner_only=False, purchases=False):
     write = request.method not in ("GET", "HEAD")
     with authenticated_request(write=write) as (auth_repo, session):
         membership = auth_repo.memberships(session.usuario_id, local_id) if 0 < local_id <= ID_LIMIT else []
@@ -30,7 +31,8 @@ def local_request(local_id, *, owner_only=False):
         owner = membership[0][1] == "dueno"
         if owner_only and not owner:
             raise AuthError(403, "Esta operación requiere el rol de dueño.")
-        yield OperationsRepository(auth_repo.db, local_id), session.usuario_id, owner
+        repository = PurchasingRepository if purchases else OperationsRepository
+        yield repository(auth_repo.db, local_id), session.usuario_id, owner
 
 
 def resource_id(value, maximum=ID_LIMIT):
@@ -131,3 +133,80 @@ def calculation(local_id, event_id, number):
 def adjust(local_id, event_id, number):
     with local_request(local_id, owner_only=True) as (repo, _, _):
         return {"calculo": events.adjust(repo, resource_id(event_id), resource_id(number, MAX_STOCK), json_data())}, 201
+
+
+@operations_blueprint.route("/purchase-lists", methods=("GET", "POST"))
+def purchase_lists(local_id):
+    writing = request.method == "POST"
+    with local_request(local_id, owner_only=writing, purchases=True) as (repo, actor, owner):
+        if not writing:
+            return {"listas": [purchasing.list_summary(row) for row in repo.lists_for_role(owner)]}
+        purchase, created = purchasing.create(repo, actor, json_data(), request.headers.get("Idempotency-Key"))
+        return purchase_response(repo, purchase), 201 if created else 200
+
+
+def purchase_response(repo, purchase):
+    return {"lista": purchasing.detail(repo, purchase, repo.items(purchase.id, lock=True), True, lock=True)}
+
+
+@operations_blueprint.route("/purchase-lists/<int:list_id>", methods=("GET", "PATCH"))
+def purchase_list(local_id, list_id):
+    writing = request.method == "PATCH"
+    with local_request(local_id, owner_only=writing, purchases=True) as (repo, _, owner):
+        list_id = resource_id(list_id)
+        if writing:
+            return purchase_response(repo, purchasing.edit(repo, list_id, json_data()))
+        purchase, items = purchasing.get_list(repo, list_id, owner)
+        return {"lista": purchasing.detail(repo, purchase, items, owner)}
+
+
+@operations_blueprint.post("/purchase-lists/<int:list_id>/activate")
+def activate_purchase(local_id, list_id):
+    with local_request(local_id, owner_only=True, purchases=True) as (repo, _, _):
+        return purchase_response(repo, purchasing.activate(repo, resource_id(list_id), json_data()))
+
+
+@operations_blueprint.post("/purchase-lists/<int:list_id>/cancel")
+def cancel_purchase(local_id, list_id):
+    with local_request(local_id, owner_only=True, purchases=True) as (repo, _, _):
+        return purchase_response(repo, purchasing.cancel(repo, resource_id(list_id)))
+
+
+@operations_blueprint.post("/purchase-lists/<int:list_id>/items/<int:item_id>/purchase")
+def mark_purchase(local_id, list_id, item_id):
+    with local_request(local_id, owner_only=True, purchases=True) as (repo, actor, _):
+        purchase = purchasing.mark_purchased(repo, resource_id(list_id), resource_id(item_id), actor, json_data())
+        return purchase_response(repo, purchase)
+
+
+@operations_blueprint.route("/purchase-lists/<int:list_id>/receipts", methods=("GET", "POST"))
+def purchase_receipts(local_id, list_id):
+    with local_request(local_id, purchases=True) as (repo, actor, owner):
+        list_id = resource_id(list_id)
+        if request.method == "POST":
+            receipt, rows, created = purchasing.receive(
+                repo, list_id, actor, owner, json_data(), request.headers.get("Idempotency-Key"),
+            )
+            return {"recepcion": purchasing.receipt_data(receipt, rows)}, 201 if created else 200
+        purchasing.get_list(repo, list_id, owner)
+        rows = repo.receipt_items(list_id)
+        return {"recepciones": [purchasing.receipt_data(receipt, rows) for receipt in repo.receipts(list_id)]}
+
+
+@operations_blueprint.get("/purchase-lists/<int:list_id>/export")
+def export_purchase(local_id, list_id):
+    with local_request(local_id, owner_only=True, purchases=True) as (repo, _, owner):
+        purchase, items = purchasing.get_list(repo, resource_id(list_id), owner)
+        export_format = request.args.get("format")
+        if export_format not in ("csv", "pdf"):
+            raise AuthError(400, "Elegí un formato de exportación válido.")
+        detail = purchasing.detail(repo, purchase, items, owner)
+        if export_format == "pdf":
+            document = purchase_exports.pdf_export(detail, local_id)
+            content_type = "application/pdf"
+        else:
+            document = purchase_exports.csv_export(detail)
+            content_type = "text/csv; charset=utf-8"
+        return Response(document, content_type=content_type, headers={
+            "Content-Disposition": f'attachment; filename="lista-compra-{purchase.id}.{export_format}"',
+        })

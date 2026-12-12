@@ -81,6 +81,7 @@ def test_metadata_contains_exactly_the_authorized_tables():
     assert set(Base.metadata.tables) == EXPECTED_COLUMNS.keys() | {
         "bebida_base", "presentacion_base", "bebida", "presentacion", "ubicacion", "item_stock", "movimiento_stock",
         "evento", "calculo_evento", "necesidad_bebida",
+        "lista_compra", "item_lista_compra", "recepcion_compra", "item_recepcion",
     }
 
 
@@ -161,6 +162,7 @@ def test_initial_revision_matches_metadata_without_executing_ddl():
     assert alembic_config.get_main_option("sqlalchemy.url") is None
     revisions = list(ScriptDirectory.from_config(alembic_config).walk_revisions())
     assert [(revision.revision, revision.down_revision) for revision in revisions] == [
+        ("0004_purchasing", "0003_events_calculation"),
         ("0003_events_calculation", "0002_catalog_inventory"),
         ("0002_catalog_inventory", "0001_auth_initial"),
         ("0001_auth_initial", None),
@@ -200,6 +202,7 @@ def test_initial_revision_matches_metadata_without_executing_ddl():
         "bebida_base", "presentacion_base", "bebida", "presentacion", "ubicacion", "item_stock", "movimiento_stock",
     }),
     ("0003_events_calculation", {"evento", "calculo_evento", "necesidad_bebida"}),
+    ("0004_purchasing", {"lista_compra", "item_lista_compra", "recepcion_compra", "item_recepcion"}),
 ])
 def test_operational_revisions_match_metadata_without_executing_ddl(revision, names):
     alembic_config = Config(str(BACKEND / "alembic.ini"))
@@ -207,7 +210,18 @@ def test_operational_revisions_match_metadata_without_executing_ddl(revision, na
     context = MigrationContext.configure(dialect=MYSQL)
     recorder = RecordingOperations(context)
     script.module.create_schema(recorder)
-    assert all(isinstance(operation, (ops.CreateTableOp, ops.CreateIndexOp)) for operation in recorder.recorded)
+    assert all(isinstance(operation, (ops.CreateTableOp, ops.CreateIndexOp, ops.CreateUniqueConstraintOp))
+               for operation in recorder.recorded)
+    added_unique = [operation for operation in recorder.recorded if isinstance(operation, ops.CreateUniqueConstraintOp)]
+    if revision == "0004_purchasing":
+        constraint, = added_unique
+        model_key = next(key for key in Base.metadata.tables["movimiento_stock"].constraints
+                         if key.name == "uq_movimiento_stock_local_id")
+        assert str(AddConstraint(constraint.to_constraint(context)).compile(dialect=MYSQL)) == str(
+            AddConstraint(model_key, isolate_from_table=False).compile(dialect=MYSQL)
+        )
+    else:
+        assert not added_unique
     created = [operation for operation in recorder.recorded if isinstance(operation, ops.CreateTableOp)]
     assert len(created) == len(names)
     assert {operation.table_name for operation in created} == names
@@ -221,7 +235,10 @@ def test_operational_revisions_match_metadata_without_executing_ddl(revision, na
     for operation in created:
         table = Base.metadata.tables[operation.table_name]
         migrated = operation.to_table(context)
-        assert ddl_parts(migrated) == ddl_parts(table)
+        expected = ddl_parts(table)
+        if revision == "0002_catalog_inventory" and table.name == "movimiento_stock":
+            expected.remove("CONSTRAINT uq_movimiento_stock_local_id UNIQUE (local_id, id)")
+        assert ddl_parts(migrated) == expected
         assert dict(migrated.dialect_kwargs) == dict(table.dialect_kwargs)
         assert table.dialect_options["mysql"]["engine"] == "InnoDB"
         assert all(constraint.name and constraint.ondelete is None for constraint in table.foreign_key_constraints)

@@ -170,6 +170,11 @@ def move(repo, user_id, data):
     delta = -count if kind == "salida" else count
     reason = words(data.get("motivo"), "motivo", 255)
     item = stock_for_write(repo, data)
+    movement = record_movement(repo, item, user_id, kind, delta, reason)
+    return {"movimiento": movement_data(movement, item), "existencia": stock_data(item)}
+
+
+def record_movement(repo, item, user_id, kind, delta, reason):
     result = item.cantidad + delta
     if not 0 <= result <= MAX_STOCK:
         raise AuthError(409, "El movimiento supera el stock disponible o el límite de cantidad.")
@@ -178,5 +183,4 @@ def move(repo, user_id, data):
         cantidad_anterior=item.cantidad, cantidad_resultante=result, motivo=reason, creado_en=utc_now(),
     )
     item.cantidad = result
-    repo.add(movement)
-    return {"movimiento": movement_data(movement, item), "existencia": stock_data(item)}
+    return repo.add(movement)

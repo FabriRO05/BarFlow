@@ -1,6 +1,7 @@
 import { useCallback, useId, useRef, useState } from 'react'
 import OperationForm from './OperationForm.jsx'
 import useOperationData from './useOperationData.js'
+import usePurchaseWrite from './usePurchaseWrite.js'
 
 const eventFields = [
   { name: 'nombre', label: 'Nombre del evento', maxLength: 150 },
@@ -87,7 +88,8 @@ function Distribution({ catalog, pending, onConfirm }) {
   )
 }
 
-function Result({ client, eventId, version, canAdjust, onChanged, onSessionEnd }) {
+function Result({ client, eventId, version, owner, canAdjust, onChanged, onSessionEnd, onPurchaseCreated }) {
+  const createPurchase = usePurchaseWrite(client)
   const path = '/events/' + eventId + '/calculations/' + version
   const load = useCallback((signal) => client.read(path, signal), [client, path])
   const { data, pending, error, run, refresh } = useOperationData(load, onSessionEnd)
@@ -113,6 +115,10 @@ function Result({ client, eventId, version, canAdjust, onChanged, onSessionEnd }
       {data && (
         <>
           <h4>Resultado de la versión {version}</h4>
+          {owner && <button type="button" disabled={pending} onClick={() => run(async () => {
+            const { lista } = await createPurchase('/purchase-lists', { tipo: 'evento', evento_id: eventId, version })
+            onPurchaseCreated(lista.id)
+          })}>Generar lista de compra</button>}
           <p>{data.calculo.unidades_totales} unidades · {data.calculo.parametros.adultos} adultos · {data.calculo.parametros.duracion_minutos} minutos · {data.calculo.parametros.consumo}</p>
           <form className="workspace-form distribution-form" onSubmit={submit}>
             <fieldset disabled={pending}>
@@ -137,7 +143,7 @@ function Result({ client, eventId, version, canAdjust, onChanged, onSessionEnd }
   )
 }
 
-function EventDetail({ client, eventId, owner, onSessionEnd, refreshEvents }) {
+function EventDetail({ client, eventId, owner, onSessionEnd, refreshEvents, onPurchaseCreated }) {
   const path = '/events/' + eventId
   const versionsPath = path + '/calculations'
   const [editing, setEditing] = useState(false)
@@ -199,14 +205,15 @@ function EventDetail({ client, eventId, owner, onSessionEnd, refreshEvents }) {
             </div>
           )}
           {shown && <Result key={shown} client={client} eventId={eventId} version={shown}
-            canAdjust={owner && shown === current} onChanged={changed} onSessionEnd={onSessionEnd} />}
+            owner={owner} canAdjust={owner && shown === current} onChanged={changed} onSessionEnd={onSessionEnd}
+            onPurchaseCreated={onPurchaseCreated} />}
         </>
       )}
     </article>
   )
 }
 
-export default function Events({ client, owner, onSessionEnd }) {
+export default function Events({ client, owner, onSessionEnd, onPurchaseCreated }) {
   const [editing, setEditing] = useState(false)
   const [active, setActive] = useState(null)
   const load = useCallback((signal) => client.read('/events', signal), [client])
@@ -235,7 +242,7 @@ export default function Events({ client, owner, onSessionEnd }) {
         </li>)}
       </ul>
       {active && <EventDetail key={active} client={client} eventId={active} owner={owner}
-        onSessionEnd={onSessionEnd} refreshEvents={refresh} />}
+        onSessionEnd={onSessionEnd} refreshEvents={refresh} onPurchaseCreated={onPurchaseCreated} />}
     </section>
   )
 }

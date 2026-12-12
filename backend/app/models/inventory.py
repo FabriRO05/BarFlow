@@ -135,6 +135,7 @@ class ItemStock(Base):
 class MovimientoStock(Base):
     __tablename__ = "movimiento_stock"
     __table_args__ = (
+        UniqueConstraint("local_id", "id", name="uq_movimiento_stock_local_id"),
         ForeignKeyConstraint(
             ["local_id", "item_stock_id"], ["item_stock.local_id", "item_stock.id"], name="fk_movimiento_stock_item"
         ),

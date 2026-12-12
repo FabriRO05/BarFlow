@@ -5,15 +5,18 @@ export class ApiError extends Error {
   }
 }
 
-async function request(path, { method = 'GET', data, csrf, signal } = {}) {
+async function request(path, { method = 'GET', data, csrf, signal, idempotencyKey, download } = {}) {
   const headers = { Accept: 'application/json' }
   if (data !== undefined) headers['Content-Type'] = 'application/json'
   if (csrf !== undefined) headers['X-CSRF-Token'] = csrf
+  if (idempotencyKey !== undefined) headers['Idempotency-Key'] = idempotencyKey
+  if (download) headers.Accept = download
   const response = await fetch('/api' + path, {
     method, headers, signal, credentials: 'same-origin',
     body: data === undefined ? undefined : JSON.stringify(data),
   })
   if (response.status === 204) return
+  if (download && response.ok) return response.blob()
   const result = await response.json().catch(() => null)
   if (!response.ok || result === null) {
     throw new ApiError(response.status, result?.error ?? 'No se pudo completar la solicitud.')
@@ -21,9 +24,9 @@ async function request(path, { method = 'GET', data, csrf, signal } = {}) {
   return result
 }
 
-async function mutate(path, data, signal, method = 'POST') {
+async function mutate(path, data, signal, method = 'POST', idempotencyKey) {
   const { csrfToken } = await request('/csrf', { signal })
-  return request(path, { method, data, csrf: csrfToken, signal })
+  return request(path, { method, data, csrf: csrfToken, signal, idempotencyKey })
 }
 
 const invitationsPath = (local) => '/locals/' + encodeURIComponent(local) + '/invitations'
@@ -53,7 +56,18 @@ export function localOperations(id) {
     catalog: (signal) => request(base + '/catalog', { signal }),
     importCatalog: () => mutate(base + '/catalog/import'),
     read: (path, signal) => request(base + path, { signal }),
-    write: (path, data, method) => mutate(base + path, data, undefined, method),
+    write: (path, data, method, key) => mutate(base + path, data, undefined, method, key),
+    download: async (path, filename, contentType = 'text/csv') => {
+      const file = await request(base + path, { download: contentType })
+      const url = URL.createObjectURL(file)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = filename
+      document.body.append(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 0)
+    },
     save: (collection, data, rowId) => {
       const path = base + '/' + collection + (rowId ? '/' + encodeURIComponent(rowId) : '')
       return mutate(path, data, undefined, rowId ? 'PUT' : 'POST')

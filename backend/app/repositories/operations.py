@@ -3,7 +3,7 @@ from sqlalchemy.dialects.mysql import insert
 from sqlalchemy.orm import Session
 
 from ..models import (
-    Bebida, BebidaBase, CalculoEvento, ItemStock, Local, MovimientoStock, NecesidadBebida, Presentacion, PresentacionBase,
+    Bebida, BebidaBase, CalculoEvento, ItemListaCompra, ItemStock, Local, MovimientoStock, NecesidadBebida, Presentacion, PresentacionBase,
 )
 
 
@@ -17,7 +17,9 @@ class OperationsRepository:
 
     def find(self, model, row_id: int, *, lock: bool = False):
         statement = self.scoped(model).where(model.id == row_id)
-        return self.db.scalar(statement.with_for_update() if lock else statement)
+        if lock:
+            statement = statement.with_for_update().execution_options(populate_existing=True)
+        return self.db.scalar(statement)
 
     def list(self, model):
         return list(self.db.scalars(self.scoped(model).order_by(model.id)))
@@ -56,7 +58,8 @@ class OperationsRepository:
             NecesidadBebida.local_id == self.local_id, NecesidadBebida.bebida_id == beverage_id,
             NecesidadBebida.presentacion_id == presentation_id,
         )
-        for statement in (stock, needs):
+        purchases = self.scoped(ItemListaCompra).where(ItemListaCompra.presentacion_id == presentation_id)
+        for statement in (stock, needs, purchases):
             # La consulta de membresía puede haber establecido una vista anterior al bloqueo del local.
             if self.db.scalar(statement.limit(1).with_for_update(read=True)) is not None:
                 return True
@@ -70,7 +73,7 @@ class OperationsRepository:
         statement = self.scoped(ItemStock).where(
             ItemStock.presentacion_id == presentation_id, ItemStock.ubicacion_id == location_id
         )
-        return self.db.scalars(statement.with_for_update()).one()
+        return self.db.scalars(statement.with_for_update().execution_options(populate_existing=True)).one()
 
     def stock_totals(self, presentation_ids):
         if not presentation_ids:

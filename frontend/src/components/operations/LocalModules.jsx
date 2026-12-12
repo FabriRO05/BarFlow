@@ -4,14 +4,17 @@ import LocalInvitations from '../LocalInvitations.jsx'
 import Catalog from './Catalog.jsx'
 import Events from './Events.jsx'
 import Inventory from './Inventory.jsx'
+import Purchasing from './Purchasing.jsx'
 
 const labels = { catalog: 'Catálogo', stock: 'Inventario', events: 'Eventos', invitations: 'Invitaciones' }
 
 export default function LocalModules({ local, onSessionEnd }) {
   const owner = local.rol === 'dueno'
   const [section, setSection] = useState(owner ? 'invitations' : null)
+  const [purchaseId, setPurchaseId] = useState(null)
   const client = useMemo(() => localOperations(local.id), [local.id])
-  const entries = owner ? Object.entries(labels) : Object.entries(labels).slice(0, 3)
+  const entries = Object.entries(labels).filter(([key]) => owner || key !== 'invitations')
+  entries.push(['purchasing', owner ? 'Compras' : 'Recepciones'])
   const props = { client, owner, onSessionEnd }
   return (
     <>
@@ -24,7 +27,11 @@ export default function LocalModules({ local, onSessionEnd }) {
       {section === 'invitations' && owner && <LocalInvitations localId={local.id} onSessionEnd={onSessionEnd} />}
       {section === 'catalog' && <Catalog {...props} />}
       {section === 'stock' && <Inventory {...props} />}
-      {section === 'events' && <Events {...props} />}
+      {section === 'events' && <Events {...props} onPurchaseCreated={(id) => {
+        setPurchaseId(id)
+        setSection('purchasing')
+      }} />}
+      {section === 'purchasing' && <Purchasing {...props} initialId={purchaseId} />}
     </>
   )
 }
