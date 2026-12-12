@@ -21,6 +21,8 @@ class Settings:
     database_url: URL | None = field(repr=False)
     debug: bool
     port: int
+    auth_origin: str = "http://127.0.0.1:5173"
+    auth_csrf_key: str | None = field(default=None, repr=False)
 
 
 def load_settings() -> Settings:
@@ -42,7 +44,13 @@ def load_settings() -> Settings:
     if port is None and port_value:
         _logger.warning("FLASK_PORT inválido. Se usará el puerto %s.", _FLASK_PORT)
 
-    return Settings(database_url=_load_database_url(env), debug=debug, port=port or _FLASK_PORT)
+    return Settings(
+        database_url=_load_database_url(env),
+        debug=debug,
+        port=port or _FLASK_PORT,
+        auth_origin=(env.get("AUTH_ORIGIN") or Settings.auth_origin).strip(),
+        auth_csrf_key=env.get("AUTH_CSRF_KEY") or None,
+    )
 
 
 def _load_database_url(env: Mapping[str, str | None]) -> URL | None:

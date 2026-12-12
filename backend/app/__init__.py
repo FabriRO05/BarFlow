@@ -1,9 +1,12 @@
 from flask import Flask
+from sqlalchemy.orm import sessionmaker
 
 from .config import load_settings
+from .controllers.auth import auth_blueprint
 from .controllers.health import health_blueprint
 from .database import create_database_engine
 from .repositories.health import HealthRepository
+from .services.auth_limits import AuthLimiter
 
 
 def create_app() -> Flask:
@@ -13,5 +16,10 @@ def create_app() -> Flask:
 
     engine = create_database_engine(settings.database_url)
     app.extensions["health_repository"] = HealthRepository(engine)
+    app.extensions["auth_limiter"] = AuthLimiter()
+    app.config.from_mapping(AUTH_ORIGIN=settings.auth_origin, AUTH_CSRF_KEY=settings.auth_csrf_key)
+    if engine is not None and settings.database_url.database == "barflow_dev":
+        app.extensions["auth_sessions"] = sessionmaker(engine)
     app.register_blueprint(health_blueprint)
+    app.register_blueprint(auth_blueprint)
     return app

@@ -67,10 +67,101 @@ body {
   text-wrap: balance;
 }
 
-.welcome-description {
-  max-width: 38ch;
-  margin: 1.25rem 0 0;
+.workspace-email, .active-local p, .content-panel small {
   color: var(--color-muted);
-  font-size: clamp(1rem, 2vw, 1.25rem);
-  line-height: 1.6;
+}
+
+.workspace-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.workspace-form {
+  width: 100%;
+  max-width: 28rem;
+  margin: 1.5rem 0 1rem;
+}
+
+.workspace-form fieldset {
+  display: grid;
+  min-inline-size: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  gap: 0.65rem;
+}
+
+.content-panel :is(input, select, button) {
+  min-height: 2.75rem;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.55rem;
+  font: inherit;
+}
+
+.workspace-form :is(input, select) {
+  width: 100%;
+  background: var(--color-charcoal);
+  color: var(--color-text);
+}
+
+.content-panel button {
+  cursor: pointer;
+  background: var(--color-gold);
+  color: var(--color-charcoal);
+  font-weight: 700;
+}
+
+.workspace-form button {
+  margin-top: 0.5rem;
+  justify-self: start;
+}
+
+.content-panel .button-secondary {
+  background: transparent;
+  color: var(--color-gold);
+  border-color: var(--color-gold);
+}
+
+.content-panel button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.content-panel :focus-visible {
+  outline: 2px solid var(--color-text);
+  outline-offset: 3px;
+}
+
+.local-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  list-style: none;
+  gap: 0.75rem;
+  padding: 0;
+}
+
+.local-option {
+  display: grid;
+  gap: 0.3rem;
+  width: 100%;
+  text-align: start;
+}
+
+.local-option[aria-pressed="true"] {
+  background: var(--color-charcoal);
+}
+
+.active-local {
+  margin: 1.5rem 0;
+  padding: 1rem;
+  border-inline-start: 2px solid var(--color-gold);
+  background: var(--color-charcoal);
+}
+
+.active-local h2, .active-local p {
+  margin: 0;
 }
