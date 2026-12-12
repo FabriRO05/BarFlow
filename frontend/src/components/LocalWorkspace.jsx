@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, errorMessage } from '../api.js'
-import LocalInvitations from './LocalInvitations.jsx'
+import LocalModules from './operations/LocalModules.jsx'
 
 const types = { establecimiento: 'Establecimiento', privado: 'Privado' }
 const roles = { dueno: 'Dueño', encargado: 'Encargado' }
@@ -10,8 +10,15 @@ export default function LocalWorkspace({ user, onSessionEnd, joinedLocal = null 
   const [active, setActive] = useState(joinedLocal)
   const [nombre, setNombre] = useState('')
   const [tipo, setTipo] = useState('establecimiento')
+  const [creating, setCreating] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
+  const localName = useRef(null)
+  const createAction = useRef(null)
+
+  useEffect(() => {
+    if (creating) localName.current?.focus()
+  }, [creating])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -51,8 +58,14 @@ export default function LocalWorkspace({ user, onSessionEnd, joinedLocal = null 
       const { local } = await api.createLocal({ nombre, tipo })
       setLocals((items) => [...items, local])
       setActive(local)
-      setNombre('')
+      closeCreate()
     })
+  }
+
+  function closeCreate() {
+    setCreating(false)
+    setNombre('')
+    setTipo('establecimiento')
   }
 
   return (
@@ -61,6 +74,12 @@ export default function LocalWorkspace({ user, onSessionEnd, joinedLocal = null 
         <div>
           <h1>Tus locales</h1>
           <p className="workspace-email">{user.email}</p>
+          <button ref={createAction} type="button" disabled={pending || locals === null}
+            aria-expanded={creating} aria-controls={creating ? 'create-local-form' : undefined}
+            onClick={() => {
+              if (creating) localName.current?.focus()
+              else setCreating(true)
+            }}>Crear local</button>
         </div>
         <button
           className="button-secondary" type="button" disabled={pending}
@@ -74,7 +93,29 @@ export default function LocalWorkspace({ user, onSessionEnd, joinedLocal = null 
       </div>
       {error && <p role="alert">{error}</p>}
       {locals === null && <p role="status">Cargando locales…</p>}
-      {locals?.length === 0 && !error && <p>Todavía no tenés locales.</p>}
+      {locals?.length === 0 && !error && !creating && <p>Todavía no tenés locales. Creá el primero para empezar.</p>}
+      {creating && (
+        <form className="workspace-form" id="create-local-form" aria-labelledby="create-local-title" onSubmit={submit}>
+          <h2 id="create-local-title">Nuevo local</h2>
+          <fieldset disabled={pending}>
+            <label htmlFor="local-name">Nombre del local</label>
+            <input id="local-name" name="nombre" required ref={localName} value={nombre}
+              onChange={(event) => setNombre(event.target.value)} />
+            <label htmlFor="local-type">Tipo de local</label>
+            <select id="local-type" name="tipo" value={tipo} onChange={(event) => setTipo(event.target.value)}>
+              {Object.entries(types).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+            <div className="operation-actions">
+              <button type="submit">Guardar local</button>
+              <button type="button" className="button-secondary" onClick={() => {
+                closeCreate()
+                setError('')
+                createAction.current?.focus()
+              }}>Cancelar</button>
+            </div>
+          </fieldset>
+        </form>
+      )}
       {locals?.length > 0 && (
         <ul className="local-list" aria-label="Locales disponibles">
           {locals.map((local) => (
@@ -99,24 +140,9 @@ export default function LocalWorkspace({ user, onSessionEnd, joinedLocal = null 
           <p>Local activo · {types[active.tipo]} · {roles[active.rol]}</p>
         </section>
       )}
-      {active?.rol === 'dueno' && (
-        <LocalInvitations key={active.id} localId={active.id} onSessionEnd={onSessionEnd} />
+      {active && (
+        <LocalModules key={active.id} local={active} onSessionEnd={onSessionEnd} />
       )}
-      <h2>Creá un local</h2>
-      <form className="workspace-form" onSubmit={submit}>
-        <fieldset disabled={pending || locals === null}>
-          <label htmlFor="local-name">Nombre del local</label>
-          <input
-            id="local-name" name="nombre" required value={nombre}
-            onChange={(event) => setNombre(event.target.value)}
-          />
-          <label htmlFor="local-type">Tipo de local</label>
-          <select id="local-type" name="tipo" value={tipo} onChange={(event) => setTipo(event.target.value)}>
-            {Object.entries(types).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-          <button type="submit">Crear local</button>
-        </fieldset>
-      </form>
     </>
   )
 }

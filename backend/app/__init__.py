@@ -4,6 +4,7 @@ from sqlalchemy.orm import sessionmaker
 from .config import load_settings
 from .controllers.auth import auth_blueprint
 from .controllers.health import health_blueprint
+from .controllers.operations import operations_blueprint
 from .database import create_database_engine
 from .repositories.health import HealthRepository
 from .services.auth_limits import AuthLimiter
@@ -22,4 +23,5 @@ def create_app() -> Flask:
         app.extensions["auth_sessions"] = sessionmaker(engine)
     app.register_blueprint(health_blueprint)
     app.register_blueprint(auth_blueprint)
+    app.register_blueprint(operations_blueprint)
     return app

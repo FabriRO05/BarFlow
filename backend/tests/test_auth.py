@@ -245,6 +245,13 @@ def test_mutations_reject_missing_and_invalid_csrf(client_and_repo, path):
     repo.add_local_with_owner.assert_not_called()
 
 
+def test_create_local_requires_an_authenticated_session(client_and_repo):
+    client, repo = client_and_repo
+    response = client.post("/api/locals", headers=csrf_headers(client), json={"nombre": "Bar", "tipo": "establecimiento"})
+    assert response.status_code == 401
+    repo.add_local_with_owner.assert_not_called()
+
+
 def test_local_scope_role_and_creation(client_and_repo):
     client, repo = client_and_repo
     session_fixture(client, repo)

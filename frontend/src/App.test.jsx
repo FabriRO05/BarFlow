@@ -37,6 +37,7 @@ it('registra, inicia sesión, consulta y crea locales y cierra sesión con CSRF 
       case 'POST /api/locals':
         expect(JSON.parse(options.body)).toEqual({ nombre: 'Patio', tipo: 'privado' })
         return response(201, { local: patio })
+      case 'GET /api/locals/3/invitations': return response(200, { invitations: [] })
       case 'POST /api/auth/logout': return response(204)
       default: throw new Error('Solicitud inesperada')
     }
@@ -56,13 +57,54 @@ it('registra, inicia sesión, consulta y crea locales y cierra sesión con CSRF 
   fireEvent.click(screen.getByRole('button', { name: 'Ingresar' }))
   fireEvent.click(await screen.findByRole('button', { name: /Bar del puerto/ }))
   expect(await screen.findByRole('heading', { name: 'Bar del puerto' })).toBeVisible()
+  const create = screen.getByRole('button', { name: 'Crear local' })
+  expect(screen.queryByRole('form', { name: 'Nuevo local' })).not.toBeInTheDocument()
+  fireEvent.click(create)
+  expect(screen.getByRole('form', { name: 'Nuevo local' })).toBeVisible()
+  expect(screen.getByLabelText('Nombre del local')).toHaveFocus()
+  fill('Nombre del local', 'Borrador')
+  fill('Tipo de local', 'privado')
+  fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+  expect(create).toHaveFocus()
+  expect(screen.getByRole('button', { name: /Bar del puerto/ })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.queryByRole('form', { name: 'Nuevo local' })).not.toBeInTheDocument()
+
+  fireEvent.click(create)
+  expect(screen.getByLabelText('Nombre del local')).toHaveValue('')
+  expect(screen.getByLabelText('Tipo de local')).toHaveValue('establecimiento')
   fill('Nombre del local', 'Patio')
   fill('Tipo de local', 'privado')
-  fireEvent.click(screen.getByRole('button', { name: 'Crear local' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar local' }))
   expect(await screen.findByRole('heading', { name: 'Patio' })).toBeVisible()
+  expect(screen.getByRole('button', { name: /Patio/ })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.queryByRole('form', { name: 'Nuevo local' })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
   expect(await screen.findByText('Cerraste sesión.')).toBeVisible()
   expect(currentToken).toBe(4)
+})
+
+it('orienta la creación del primer local y vuelve al login si vence la sesión al guardar', async () => {
+  const user = { id: '1', email: 'ana@example.com' }
+  const fetch = vi.fn(async (path, options) => {
+    switch (options.method + ' ' + path) {
+      case 'GET /api/auth/session': return response(200, { user })
+      case 'GET /api/locals': return response(200, { locals: [] })
+      case 'GET /api/csrf': return response(200, { csrfToken: 'token-1' })
+      case 'POST /api/locals':
+        expect(options.headers['X-CSRF-Token']).toBe('token-1')
+        return response(401, { error: 'Sesión vencida' })
+      default: throw new Error('Solicitud inesperada')
+    }
+  })
+  vi.stubGlobal('fetch', fetch)
+  render(<App />)
+  expect(await screen.findByText(/Creá el primero para empezar/)).toBeVisible()
+  expect(screen.queryByLabelText('Nombre del local')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Crear local' }))
+  fill('Nombre del local', 'Patio')
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar local' }))
+  expect(await screen.findByRole('heading', { name: 'Iniciá sesión' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Crear local' })).not.toBeInTheDocument()
 })
 
 it('vuelve al login cuando la sesión restaurada ya no permite listar locales', async () => {

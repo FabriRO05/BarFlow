@@ -18,7 +18,7 @@ Como organizador de eventos / dueño de bar, quiero ingresar la cantidad de invi
 4. Ajustar manualmente el factor de consumo entre conservador, normal y generoso.
 5. Guardar o exportar el resultado como lista de compra del evento.
 
-La fórmula exacta queda pendiente.
+La estimación tradicional y el historial de versiones se detallan en [Catálogo, inventario y cálculo de eventos](catalog-inventory-events.md).
 
 ### HU-02 — Gestión de inventario de botellas y presentaciones
 
@@ -135,6 +135,6 @@ Toda ampliación de permisos requiere aprobación, incluidos los detalles pendie
 | --- | --- |
 | Autenticación y acceso | Suspensión y eliminación de membresías, transferencia o conservación de propiedad del local, implementación concreta de roles académicos y permisos. |
 | Inventario y compras | Historial de precios y cantidades, corrección de movimientos, vínculo exacto entre recepciones e ingresos de stock, recepción en varias ubicaciones y estados detallados de compra y recepción. |
-| Motor de cálculo | Fórmula exacta, significado de la unidad de consumo, período de referencia de las 3 a 5 unidades, influencia de la duración, factores por tipo de evento, distribución entre bebidas, tratamiento de menores, redondeos y selección de la versión vigente. |
+| Motor de cálculo | Tratamiento de menores y posibles reglas de consumo adicionales por tipo de evento. |
 | Gemini e informes | Edición del feedback, datos históricos necesarios para comparar cálculos, reglas de cierre de eventos, estados definitivos y gestión de versiones históricas e informes. |
 | Diseño físico | Atributos adicionales, claves, detalle de relaciones de `BebidaBase`, `PresentacionBase`, `ItemRecepcion` y `ReporteConsumo`, atributos históricos y reglas de vinculación. |

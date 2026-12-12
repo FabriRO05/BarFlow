@@ -21,9 +21,9 @@ async function request(path, { method = 'GET', data, csrf, signal } = {}) {
   return result
 }
 
-async function mutate(path, data, signal) {
+async function mutate(path, data, signal, method = 'POST') {
   const { csrfToken } = await request('/csrf', { signal })
-  return request(path, { method: 'POST', data, csrf: csrfToken, signal })
+  return request(path, { method, data, csrf: csrfToken, signal })
 }
 
 const invitationsPath = (local) => '/locals/' + encodeURIComponent(local) + '/invitations'
@@ -45,4 +45,18 @@ export const api = {
 
 export function errorMessage(error) {
   return error instanceof ApiError ? error.message : 'No se pudo conectar con BarFlow. Volvé a intentar.'
+}
+
+export function localOperations(id) {
+  const base = '/locals/' + encodeURIComponent(id)
+  return {
+    catalog: (signal) => request(base + '/catalog', { signal }),
+    importCatalog: () => mutate(base + '/catalog/import'),
+    read: (path, signal) => request(base + path, { signal }),
+    write: (path, data, method) => mutate(base + path, data, undefined, method),
+    save: (collection, data, rowId) => {
+      const path = base + '/' + collection + (rowId ? '/' + encodeURIComponent(rowId) : '')
+      return mutate(path, data, undefined, rowId ? 'PUT' : 'POST')
+    },
+  }
 }

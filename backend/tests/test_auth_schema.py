@@ -78,7 +78,10 @@ def forbid_database(monkeypatch):
 
 
 def test_metadata_contains_exactly_the_authorized_tables():
-    assert set(Base.metadata.tables) == EXPECTED_COLUMNS.keys()
+    assert set(Base.metadata.tables) == EXPECTED_COLUMNS.keys() | {
+        "bebida_base", "presentacion_base", "bebida", "presentacion", "ubicacion", "item_stock", "movimiento_stock",
+        "evento", "calculo_evento", "necesidad_bebida",
+    }
 
 
 @pytest.mark.parametrize("name", EXPECTED_COLUMNS)
@@ -95,7 +98,7 @@ def test_table_columns(name):
 
 
 def test_metadata_constraints_and_indexes():
-    tables = Base.metadata.tables.values()
+    tables = [Base.metadata.tables[name] for name in EXPECTED_COLUMNS]
     foreign_keys = {
         (table.name, column.name): foreign_key.target_fullname
         for table in tables
@@ -157,11 +160,15 @@ def test_initial_revision_matches_metadata_without_executing_ddl():
     alembic_config = Config(str(BACKEND / "alembic.ini"))
     assert alembic_config.get_main_option("sqlalchemy.url") is None
     revisions = list(ScriptDirectory.from_config(alembic_config).walk_revisions())
-    assert [(revision.revision, revision.down_revision) for revision in revisions] == [("0001_auth_initial", None)]
+    assert [(revision.revision, revision.down_revision) for revision in revisions] == [
+        ("0003_events_calculation", "0002_catalog_inventory"),
+        ("0002_catalog_inventory", "0001_auth_initial"),
+        ("0001_auth_initial", None),
+    ]
 
     context = MigrationContext.configure(dialect=MYSQL)
     recorder = RecordingOperations(context)
-    revisions[0].module.create_initial_schema(recorder)
+    revisions[-1].module.create_initial_schema(recorder)
     assert [type(operation) for operation in recorder.recorded] == (
         [ops.CreateTableOp] * 5 + [ops.CreateIndexOp] * 5 + [ops.CreateForeignKeyOp] * 6
     )
@@ -169,7 +176,7 @@ def test_initial_revision_matches_metadata_without_executing_ddl():
     create_indexes = recorder.recorded[5:10]
     create_foreign_keys = recorder.recorded[10:]
 
-    tables = Base.metadata.tables
+    tables = {name: Base.metadata.tables[name] for name in EXPECTED_COLUMNS}
     assert {operation.table_name for operation in create_tables} == tables.keys()
     for operation in create_tables:
         model_table = CreateTable(tables[operation.table_name], include_foreign_key_constraints=[])
@@ -185,6 +192,45 @@ def test_initial_revision_matches_metadata_without_executing_ddl():
         str(AddConstraint(fk, isolate_from_table=False).compile(dialect=MYSQL))
         for table in tables.values()
         for fk in table.foreign_key_constraints
+    }
+
+
+@pytest.mark.parametrize(("revision", "names"), [
+    ("0002_catalog_inventory", {
+        "bebida_base", "presentacion_base", "bebida", "presentacion", "ubicacion", "item_stock", "movimiento_stock",
+    }),
+    ("0003_events_calculation", {"evento", "calculo_evento", "necesidad_bebida"}),
+])
+def test_operational_revisions_match_metadata_without_executing_ddl(revision, names):
+    alembic_config = Config(str(BACKEND / "alembic.ini"))
+    script = ScriptDirectory.from_config(alembic_config).get_revision(revision)
+    context = MigrationContext.configure(dialect=MYSQL)
+    recorder = RecordingOperations(context)
+    script.module.create_schema(recorder)
+    assert all(isinstance(operation, (ops.CreateTableOp, ops.CreateIndexOp)) for operation in recorder.recorded)
+    created = [operation for operation in recorder.recorded if isinstance(operation, ops.CreateTableOp)]
+    assert len(created) == len(names)
+    assert {operation.table_name for operation in created} == names
+
+    def ddl_parts(table):
+        return {
+            line.strip().rstrip(",") for line in str(CreateTable(table).compile(dialect=MYSQL)).splitlines()
+            if line.strip() and not line.startswith(")")
+        }
+
+    for operation in created:
+        table = Base.metadata.tables[operation.table_name]
+        migrated = operation.to_table(context)
+        assert ddl_parts(migrated) == ddl_parts(table)
+        assert dict(migrated.dialect_kwargs) == dict(table.dialect_kwargs)
+        assert table.dialect_options["mysql"]["engine"] == "InnoDB"
+        assert all(constraint.name and constraint.ondelete is None for constraint in table.foreign_key_constraints)
+    emitted_indexes = {
+        str(CreateIndex(operation.to_index(context)).compile(dialect=MYSQL))
+        for operation in recorder.recorded if isinstance(operation, ops.CreateIndexOp)
+    }
+    assert emitted_indexes == {
+        str(CreateIndex(index).compile(dialect=MYSQL)) for name in names for index in Base.metadata.tables[name].indexes
     }
 
 
