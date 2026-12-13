@@ -366,3 +366,57 @@ def test_repository_filters_membership_in_sql_and_locks_sessions():
     assert ("dueno", "encargado") in map(tuple, (v for v in compiled.params.values() if isinstance(v, list)))
     repository.session_for_update("a" * 64)
     assert str(database.scalar.call_args.args[0].compile()).endswith("FOR UPDATE")
+
+def test_auth_sessions_enabled_only_for_allowed_databases(monkeypatch):
+    from unittest.mock import Mock
+
+    from sqlalchemy.engine import URL
+
+    import backend.app as app_module
+    from backend.app.config import Settings
+
+    cases = (
+        ("barflow_dev", True),
+        ("barflow_mvp", True),
+        ("barflow_test", False),
+        ("otra_base", False),
+    )
+
+    for database_name, expected in cases:
+        url = URL.create(
+            "mysql+pymysql",
+            username="usuario_ficticio",
+            password="clave_ficticia",
+            host="127.0.0.1",
+            port=3307,
+            database=database_name,
+        )
+
+        settings = Settings(
+            database_url=url,
+            debug=False,
+            port=5000,
+        )
+
+        fake_engine = Mock()
+
+        with monkeypatch.context() as patcher:
+            patcher.setattr(
+                app_module,
+                "load_settings",
+                lambda: settings,
+            )
+            patcher.setattr(
+                app_module,
+                "create_database_engine",
+                lambda configured_url: fake_engine,
+            )
+
+            app = app_module.create_app()
+
+        actual = "auth_sessions" in app.extensions
+
+        assert actual is expected, (
+            f"Base {database_name}: "
+            f"esperado={expected}, obtenido={actual}"
+        )
