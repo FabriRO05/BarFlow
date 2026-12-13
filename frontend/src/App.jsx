@@ -50,6 +50,10 @@ export default function App() {
     setJoinedLocal(local)
   }
 
+  if (!loading && user && invitation === null) {
+    return <LocalWorkspace user={user} onSessionEnd={endSession} joinedLocal={joinedLocal} />
+  }
+
   return (
     <ContentPanel>
       <p className="brand">BarFlow</p>

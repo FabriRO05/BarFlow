@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import App from './App.jsx'
 
@@ -6,6 +6,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   window.history.replaceState(null, '', '/')
+  window.localStorage.clear()
 })
 
 function response(status, body) {
@@ -34,6 +35,14 @@ it('registra, inicia sesión, consulta y crea locales y cierra sesión con CSRF 
       case 'POST /api/auth/login': return response(200, { user })
       case 'GET /api/locals': return response(200, { locals: [bar] })
       case 'GET /api/locals/2': return response(200, { local: bar })
+      case 'GET /api/locals/2/catalog': return response(200, { bebidas: [], presentaciones: [] })
+      case 'GET /api/locals/2/locations': return response(200, { ubicaciones: [] })
+      case 'GET /api/locals/2/events': return response(200, { eventos: [] })
+      case 'GET /api/locals/2/purchase-lists': return response(200, { listas: [] })
+      case 'GET /api/locals/3/catalog': return response(200, { bebidas: [], presentaciones: [] })
+      case 'GET /api/locals/3/locations': return response(200, { ubicaciones: [] })
+      case 'GET /api/locals/3/events': return response(200, { eventos: [] })
+      case 'GET /api/locals/3/purchase-lists': return response(200, { listas: [] })
       case 'POST /api/locals':
         expect(JSON.parse(options.body)).toEqual({ nombre: 'Patio', tipo: 'privado' })
         return response(201, { local: patio })
@@ -55,8 +64,10 @@ it('registra, inicia sesión, consulta y crea locales y cierra sesión con CSRF 
 
   fill('Contraseña', 'frase de prueba para registro')
   fireEvent.click(screen.getByRole('button', { name: 'Ingresar' }))
-  fireEvent.click(await screen.findByRole('button', { name: /Bar del puerto/ }))
-  expect(await screen.findByRole('heading', { name: 'Bar del puerto' })).toBeVisible()
+  const localPicker = await screen.findByRole('combobox', { name: 'Local activo' })
+  await waitFor(() => expect(localPicker).toBeEnabled())
+  fireEvent.change(localPicker, { target: { value: '2' } })
+  expect(await screen.findByRole('heading', { name: 'Bienvenido a Bar del puerto' })).toBeVisible()
   const create = screen.getByRole('button', { name: 'Crear local' })
   expect(screen.queryByRole('form', { name: 'Nuevo local' })).not.toBeInTheDocument()
   fireEvent.click(create)
@@ -65,8 +76,8 @@ it('registra, inicia sesión, consulta y crea locales y cierra sesión con CSRF 
   fill('Nombre del local', 'Borrador')
   fill('Tipo de local', 'privado')
   fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
-  expect(create).toHaveFocus()
-  expect(screen.getByRole('button', { name: /Bar del puerto/ })).toHaveAttribute('aria-pressed', 'true')
+  await waitFor(() => expect(create).toHaveFocus())
+  expect(screen.getByRole('combobox', { name: 'Local activo' })).toHaveValue('2')
   expect(screen.queryByRole('form', { name: 'Nuevo local' })).not.toBeInTheDocument()
 
   fireEvent.click(create)
@@ -75,8 +86,8 @@ it('registra, inicia sesión, consulta y crea locales y cierra sesión con CSRF 
   fill('Nombre del local', 'Patio')
   fill('Tipo de local', 'privado')
   fireEvent.click(screen.getByRole('button', { name: 'Guardar local' }))
-  expect(await screen.findByRole('heading', { name: 'Patio' })).toBeVisible()
-  expect(screen.getByRole('button', { name: /Patio/ })).toHaveAttribute('aria-pressed', 'true')
+  expect(await screen.findByRole('heading', { name: 'Bienvenido a Patio' })).toBeVisible()
+  expect(screen.getByRole('combobox', { name: 'Local activo' })).toHaveValue('3')
   expect(screen.queryByRole('form', { name: 'Nuevo local' })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
   expect(await screen.findByText('Cerraste sesión.')).toBeVisible()
@@ -98,13 +109,36 @@ it('orienta la creación del primer local y vuelve al login si vence la sesión 
   })
   vi.stubGlobal('fetch', fetch)
   render(<App />)
-  expect(await screen.findByText(/Creá el primero para empezar/)).toBeVisible()
+  expect(await screen.findByRole('heading', { name: /Todavía no tenés locales/ })).toBeVisible()
   expect(screen.queryByLabelText('Nombre del local')).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Crear local' }))
   fill('Nombre del local', 'Patio')
   fireEvent.click(screen.getByRole('button', { name: 'Guardar local' }))
   expect(await screen.findByRole('heading', { name: 'Iniciá sesión' })).toBeVisible()
   expect(screen.queryByRole('button', { name: 'Crear local' })).not.toBeInTheDocument()
+})
+
+it('restaura el último local elegido desde la lista de membresías tras recargar', async () => {
+  const user = { id: '5', email: 'ana@example.com' }
+  const local = { id: '9', nombre: 'La terraza', tipo: 'establecimiento', rol: 'encargado' }
+  window.localStorage.setItem('barflow.activeLocal.5', '9')
+  const fetch = vi.fn(async (path, options) => {
+    switch (options.method + ' ' + path) {
+      case 'GET /api/auth/session': return response(200, { user })
+      case 'GET /api/locals': return response(200, { locals: [local] })
+      case 'GET /api/locals/9/catalog': return response(200, { bebidas: [], presentaciones: [] })
+      case 'GET /api/locals/9/locations': return response(200, { ubicaciones: [] })
+      case 'GET /api/locals/9/events': return response(200, { eventos: [] })
+      case 'GET /api/locals/9/purchase-lists': return response(200, { listas: [] })
+      default: throw new Error('Solicitud inesperada: ' + path)
+    }
+  })
+  vi.stubGlobal('fetch', fetch)
+  render(<App />)
+
+  expect(await screen.findByRole('heading', { name: 'Bienvenido a La terraza' })).toBeVisible()
+  expect(screen.getByRole('combobox', { name: 'Local activo' })).toHaveValue('9')
+  expect(fetch).not.toHaveBeenCalledWith('/api/locals/9', expect.anything())
 })
 
 it('vuelve al login cuando la sesión restaurada ya no permite listar locales', async () => {
@@ -140,6 +174,10 @@ it('limpia el enlace, conserva la invitación durante registro y login y abre el
         expect(JSON.parse(request.body)).toEqual({ token })
         return response(201, { local })
       case 'GET /api/locals': return response(200, { locals: [local] })
+      case 'GET /api/locals/7/catalog': return response(200, { bebidas: [], presentaciones: [] })
+      case 'GET /api/locals/7/locations': return response(200, { ubicaciones: [] })
+      case 'GET /api/locals/7/events': return response(200, { eventos: [] })
+      case 'GET /api/locals/7/purchase-lists': return response(200, { listas: [] })
       default: throw new Error('Solicitud inesperada')
     }
   }))
@@ -155,7 +193,7 @@ it('limpia el enlace, conserva la invitación durante registro y login y abre el
   fill('Contraseña', 'frase de prueba para invitaciones')
   fireEvent.click(screen.getByRole('button', { name: 'Ingresar' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Aceptar invitación' }))
-  expect(await screen.findByRole('heading', { name: 'Patio' })).toBeVisible()
+  expect(await screen.findByRole('heading', { name: 'Bienvenido a Patio' })).toBeVisible()
   expect(screen.queryByRole('heading', { name: 'Invitación a un local' })).not.toBeInTheDocument()
   expect(screen.queryByText('Invitaciones para encargados')).not.toBeInTheDocument()
   expect(csrf).toBe(4)
@@ -191,6 +229,10 @@ it('permite al dueño generar, copiar y revocar una invitación', async () => {
       case 'GET /api/auth/session': return response(200, { user })
       case 'GET /api/locals': return response(200, { locals: [local] })
       case 'GET /api/locals/7': return response(200, { local })
+      case 'GET /api/locals/7/catalog': return response(200, { bebidas: [], presentaciones: [] })
+      case 'GET /api/locals/7/locations': return response(200, { ubicaciones: [] })
+      case 'GET /api/locals/7/events': return response(200, { eventos: [] })
+      case 'GET /api/locals/7/purchase-lists': return response(200, { listas: [] })
       case 'GET /api/locals/7/invitations': return response(200, { invitations: [] })
       case 'GET /api/csrf': return response(200, { csrfToken: 'csrf-' + ++csrf })
       case 'POST /api/locals/7/invitations': return response(201, { invitation, enlace })
@@ -201,7 +243,10 @@ it('permite al dueño generar, copiar y revocar una invitación', async () => {
   }))
   try {
     render(<App />)
-    fireEvent.click(await screen.findByRole('button', { name: /Patio/ }))
+    const localPicker = await screen.findByRole('combobox', { name: 'Local activo' })
+    await waitFor(() => expect(localPicker).toBeEnabled())
+    fireEvent.change(localPicker, { target: { value: '7' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Invitaciones' }))
     expect(await screen.findByText('Todavía no hay invitaciones.')).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Generar invitación' }))
     expect(await screen.findByLabelText('Enlace de invitación')).toHaveValue(enlace)
