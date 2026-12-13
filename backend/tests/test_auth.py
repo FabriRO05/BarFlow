@@ -69,17 +69,19 @@ def session_fixture(client, repo, **overrides):
     return session
 
 
-def test_register_normalizes_email_and_hashes_password(client_and_repo):
+@pytest.mark.parametrize("password_length", [8, 15, 128])
+def test_register_normalizes_email_and_hashes_password(client_and_repo, password_length):
     client, repo = client_and_repo
+    password = " Ñ" + "x" * (password_length - 3) + " "
     response = client.post("/api/auth/register", headers=csrf_headers(client), json={
-        "email": "  AÑA+Bar.Ra@example.com  ", "password": PASSWORD,
+        "email": "  AÑA+Bar.Ra@example.com  ", "password": password,
     })
     user = repo.add_user.call_args.args[0]
     assert response.status_code == 202
     assert user.email == "AÑA+Bar.Ra@example.com"
     assert user.email_normalizado == "aña+bar.ra@example.com"
     assert user.password_hash.startswith("$argon2id$")
-    assert auth.PASSWORD_HASHER.verify(user.password_hash, PASSWORD)
+    assert auth.PASSWORD_HASHER.verify(user.password_hash, password)
     assert auth.normalize_email("A\u0303na+Extra@example.com")[1] == "ãna+extra@example.com"
 
 
@@ -165,26 +167,38 @@ def test_registration_savepoint_rolls_back_duplicate_without_aborting_outer_tran
     database.rollback.assert_not_called()
 
 
-@pytest.mark.parametrize(("email", "password"), [("incorrecto", PASSWORD), (EMAIL, "corta")])
-def test_register_rejects_invalid_input(client_and_repo, email, password):
+@pytest.mark.parametrize(("email", "password", "message"), [
+    ("incorrecto", PASSWORD, "Ingresá un correo válido."),
+    (EMAIL, "x" * 7, "La contraseña debe tener entre 8 y 128 caracteres."),
+    (EMAIL, "x" * 129, "La contraseña debe tener entre 8 y 128 caracteres."),
+])
+def test_register_rejects_invalid_input(client_and_repo, email, password, message):
     client, repo = client_and_repo
     response = client.post("/api/auth/register", headers=csrf_headers(client), json={
         "email": email, "password": password,
     })
     assert response.status_code == 400
+    assert response.json == {"error": message}
     repo.add_user.assert_not_called()
 
 
 def test_login_rotates_csrf_and_logout_revokes_session(client_and_repo):
     client, repo = client_and_repo
-    repo.user_by_email.return_value = Usuario(id=4, email=EMAIL, password_hash=auth.PASSWORD_HASHER.hash(PASSWORD))
+    credentials = {"email": EMAIL, "password": "Clave123"}
     anonymous = csrf_headers(client)
+    registration = client.post("/api/auth/register", headers=anonymous, json=credentials)
+    assert registration.status_code == 202
+    registered_user = repo.add_user.call_args.args[0]
+    registered_user.id = 4
+    repo.user_by_email.return_value = registered_user
+
     invalid = client.post("/api/auth/login", headers=anonymous, json={"email": EMAIL, "password": "incorrecta"})
     assert invalid.status_code == 401
     repo.add_session.assert_not_called()
 
-    login = client.post("/api/auth/login", headers=anonymous, json={"email": EMAIL, "password": PASSWORD})
+    login = client.post("/api/auth/login", headers=anonymous, json=credentials)
     assert login.status_code == 200
+    assert login.json == {"user": {"id": "4", "email": EMAIL}}
     cookies = login.headers.getlist("Set-Cookie")
     assert any("HttpOnly; Path=/; SameSite=Lax" in cookie for cookie in cookies)
     assert all("Secure" not in cookie for cookie in cookies)

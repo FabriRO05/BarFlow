@@ -57,7 +57,7 @@ export default function AuthForm({ onLogin, notice, headingLevel = 1 }) {
             aria-describedby={registering ? 'password-policy' : undefined}
             value={password} onChange={(event) => setPassword(event.target.value)}
           />
-          {registering && <small id="password-policy">Usá entre 15 y 128 caracteres.</small>}
+          {registering && <small id="password-policy">Usá entre 8 y 128 caracteres.</small>}
           <button type="submit">{registering ? 'Registrarme' : 'Ingresar'}</button>
         </fieldset>
       </form>

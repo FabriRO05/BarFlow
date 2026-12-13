@@ -21,6 +21,7 @@ it('registra, inicia sesión, consulta y crea locales y cierra sesión con CSRF 
   const user = { id: '1', email: 'ana@example.com' }
   const bar = { id: '2', nombre: 'Bar del puerto', tipo: 'establecimiento', rol: 'encargado' }
   const patio = { id: '3', nombre: 'Patio', tipo: 'privado', rol: 'dueno' }
+  const credentials = { email: user.email, password: 'Clave123' }
   let currentToken = 0
   const fetch = vi.fn(async (path, options) => {
     const route = options.method + ' ' + path
@@ -31,8 +32,12 @@ it('registra, inicia sesión, consulta y crea locales y cierra sesión con CSRF 
     switch (route) {
       case 'GET /api/auth/session': return response(401, { error: 'Iniciá sesión' })
       case 'GET /api/csrf': return response(200, { csrfToken: 'token-' + ++currentToken })
-      case 'POST /api/auth/register': return response(202, { message: 'Solicitud recibida.' })
-      case 'POST /api/auth/login': return response(200, { user })
+      case 'POST /api/auth/register':
+        expect(JSON.parse(options.body)).toEqual(credentials)
+        return response(202, { message: 'Solicitud recibida.' })
+      case 'POST /api/auth/login':
+        expect(JSON.parse(options.body)).toEqual(credentials)
+        return response(200, { user })
       case 'GET /api/locals': return response(200, { locals: [bar] })
       case 'GET /api/locals/2': return response(200, { local: bar })
       case 'GET /api/locals/2/catalog': return response(200, { bebidas: [], presentaciones: [] })
@@ -57,12 +62,13 @@ it('registra, inicia sesión, consulta y crea locales y cierra sesión con CSRF 
   expect(within(screen.getByRole('main')).getByText('BarFlow')).toBeVisible()
   await screen.findByRole('heading', { name: 'Iniciá sesión' })
   fireEvent.click(screen.getByRole('button', { name: 'Crear una cuenta' }))
-  fill('Correo electrónico', user.email)
-  fill('Contraseña', 'frase de prueba para registro')
+  expect(screen.getByText('Usá entre 8 y 128 caracteres.')).toBeVisible()
+  fill('Correo electrónico', credentials.email)
+  fill('Contraseña', credentials.password)
   fireEvent.click(screen.getByRole('button', { name: 'Registrarme' }))
   expect(await screen.findByText('Solicitud recibida.')).toBeVisible()
 
-  fill('Contraseña', 'frase de prueba para registro')
+  fill('Contraseña', credentials.password)
   fireEvent.click(screen.getByRole('button', { name: 'Ingresar' }))
   const localPicker = await screen.findByRole('combobox', { name: 'Local activo' })
   await waitFor(() => expect(localPicker).toBeEnabled())
@@ -156,6 +162,9 @@ it('limpia el enlace, conserva la invitación durante registro y login y abre el
   const token = 'A'.repeat(43)
   const user = { id: '1', email: 'ana@example.com' }
   const local = { id: '7', nombre: 'Patio', tipo: 'privado', rol: 'encargado' }
+  const credentials = { email: user.email, password: 'Clave123' }
+  const shortPassword = 'Clave12'
+  const passwordError = 'La contraseña debe tener entre 8 y 128 caracteres.'
   window.history.replaceState(null, '', '/#invitacion=' + token)
   let csrf = 0
   vi.stubGlobal('fetch', vi.fn(async (path, request) => {
@@ -168,8 +177,16 @@ it('limpia el enlace, conserva la invitación durante registro y login y abre el
       case 'POST /api/invitations/preview':
         expect(JSON.parse(request.body)).toEqual({ token })
         return response(200, { invitation: { local: { nombre: local.nombre } } })
-      case 'POST /api/auth/register': return response(202, { message: 'Solicitud recibida.' })
-      case 'POST /api/auth/login': return response(200, { user })
+      case 'POST /api/auth/register': {
+        const payload = JSON.parse(request.body)
+        expect(payload.email).toBe(credentials.email)
+        if (payload.password === shortPassword) return response(400, { error: passwordError })
+        expect(payload).toEqual(credentials)
+        return response(202, { message: 'Solicitud recibida.' })
+      }
+      case 'POST /api/auth/login':
+        expect(JSON.parse(request.body)).toEqual(credentials)
+        return response(200, { user })
       case 'POST /api/invitations/accept':
         expect(JSON.parse(request.body)).toEqual({ token })
         return response(201, { local })
@@ -186,17 +203,21 @@ it('limpia el enlace, conserva la invitación durante registro y login y abre el
   expect(window.location.hash).toBe('')
   expect(document.body.textContent).not.toContain(token)
   fireEvent.click(screen.getByRole('button', { name: 'Crear una cuenta' }))
-  fill('Correo electrónico', user.email)
-  fill('Contraseña', 'frase de prueba para invitaciones')
+  expect(screen.getByText('Usá entre 8 y 128 caracteres.')).toBeVisible()
+  fill('Correo electrónico', credentials.email)
+  fill('Contraseña', shortPassword)
+  fireEvent.click(screen.getByRole('button', { name: 'Registrarme' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent(passwordError)
+  fill('Contraseña', credentials.password)
   fireEvent.click(screen.getByRole('button', { name: 'Registrarme' }))
   expect(await screen.findByText('Solicitud recibida.')).toBeVisible()
-  fill('Contraseña', 'frase de prueba para invitaciones')
+  fill('Contraseña', credentials.password)
   fireEvent.click(screen.getByRole('button', { name: 'Ingresar' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Aceptar invitación' }))
   expect(await screen.findByRole('heading', { name: 'Bienvenido a Patio' })).toBeVisible()
   expect(screen.queryByRole('heading', { name: 'Invitación a un local' })).not.toBeInTheDocument()
   expect(screen.queryByText('Invitaciones para encargados')).not.toBeInTheDocument()
-  expect(csrf).toBe(4)
+  expect(csrf).toBe(5)
 })
 
 it('permite abrir una invitación inválida en la pestaña actual y muestra un error seguro', async () => {

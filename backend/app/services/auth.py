@@ -47,8 +47,8 @@ def normalize_email(value: object) -> tuple[str, str]:
 def register(repo: AuthRepository, data: dict) -> None:
     email, normal = normalize_email(data.get("email"))
     password = data.get("password")
-    if not isinstance(password, str) or not 15 <= len(password) <= 128:
-        raise AuthError(400, "La contraseña debe tener entre 15 y 128 caracteres.")
+    if not isinstance(password, str) or not 8 <= len(password) <= 128:
+        raise AuthError(400, "La contraseña debe tener entre 8 y 128 caracteres.")
     try:
         password_hash = PASSWORD_HASHER.hash(password)
     except UnicodeEncodeError:
